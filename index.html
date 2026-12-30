@@ -451,28 +451,28 @@ pos={x:0,y:0,z:1};sticker=null;set('wait',steps[0]);$('ttl').textContent='Сек
 function reveal(text){
  rise=0;set('done',text);
  $('ttl').textContent='Сюрприз! Вы с нами';c.setAttribute('aria-label','Новогодняя открытка с вашим снимком');
- if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
- party();
+ party(matchMedia('(prefers-reduced-motion:reduce)').matches);
 }
 // Снег и фейерверк поверх всей страницы, мерцание огоньков поверх открытки.
 let partyId=0;
 const CLR=['#ffd45e','#ff6a5c','#8ef0b0','#fff3d6','#ffa050','#9fd0ff'];
-function party(){
+// calm: в телефоне отключены анимации, поэтому только медленный снег и мерцание, без салюта и выезда.
+function party(calm){
  const id=++partyId,t0=performance.now(),n=$('snow'),g=n.getContext('2d'),f=$('fx'),x=f.getContext('2d');
  const VW=innerWidth,VH=innerHeight,d=Math.min(1.5,devicePixelRatio||1);f.width=VW*d;f.height=VH*d;x.scale(d,d);n.hidden=f.hidden=false;
  const fl=Array.from({length:70},()=>({x:Math.random()*VW,y:-Math.random()*VH,r:1.2+Math.random()*3.2,v:22+Math.random()*48,p:Math.random()*6.28}));
- let parts=[],next=.8,shots=0,last=t0,glow=0;rise=1;
+ let parts=[],next=.8,shots=0,last=t0,glow=0;rise=calm?0:1;
  const burst=()=>{const bx=VW*(.12+Math.random()*.76),by=VH*(.08+Math.random()*.4),a=CLR[Math.random()*6|0],b=CLR[Math.random()*6|0],N=54,S=95+Math.random()*70;
   for(let i=0;i<N;i++){const q=i/N*6.283,s=S*(i%3?1:.55)*(.9+Math.random()*.2);parts.push({x:bx,y:by,vx:Math.cos(q)*s,vy:Math.sin(q)*s,l:1.5+Math.random()*.5,t:0,c:i%3?a:b})}};
- party.burst=burst;
+ party.burst=calm?null:burst;
  (function step(now){
   if(id!==partyId)return;
   if(mode!=='done'){rise=0;n.hidden=f.hidden=true;return}
   const t=Math.max(0,(now-t0)/1000),dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
   if(rise){const q=Math.max(0,Math.min(1,(t-.6)/.9));rise=q>=1?0:(1-q)**3;paint()}
   x.clearRect(0,0,VW,VH);x.fillStyle='#fff';x.globalAlpha=.85;
-  for(const s of fl){s.y+=s.v*dt;if(s.y>VH+6){s.y=-6;s.x=Math.random()*VW}x.beginPath();x.arc(s.x+Math.sin(t*.9+s.p)*14,s.y,s.r,0,7);x.fill()}
-  if(t>next){burst();if(shots<4)burst();next=t+(++shots<6?.55:6+Math.random()*4)}
+  for(const s of fl){s.y+=s.v*dt*(calm?.6:1);if(s.y>VH+6){s.y=-6;s.x=Math.random()*VW}x.beginPath();x.arc(s.x+Math.sin(t*.9+s.p)*14,s.y,s.r,0,7);x.fill()}
+  if(!calm&&t>next){burst();if(shots<4)burst();next=t+(++shots<6?.55:6+Math.random()*4)}
   x.lineCap='round';parts=parts.filter(p=>(p.t+=dt)<p.l);
   for(const p of parts){const k=Math.exp(-1.7*dt),ox=p.x,oy=p.y;p.vx*=k;p.vy=p.vy*k+58*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;x.globalAlpha=Math.max(0,1-p.t/p.l);x.strokeStyle=p.c;x.lineWidth=2.6;x.beginPath();x.moveTo(ox-p.vx*.05,oy-p.vy*.05);x.lineTo(p.x,p.y);x.stroke()}
   x.globalAlpha=1;
