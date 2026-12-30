@@ -19,13 +19,13 @@ h1{font-size:24px;line-height:1.1;margin:0 0 4px}
 p{margin:0}
 #stage{position:relative;width:min(100%,calc((100dvh - 330px)*var(--a,.682)));min-width:min(100%,250px);margin:12px auto}
 canvas{display:block;width:100%;height:auto;border-radius:4px;box-shadow:0 10px 0 #0b251e;touch-action:none}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;box-shadow:none;border-radius:0}
 #snow{position:absolute;inset:0;height:100%;box-shadow:none;pointer-events:none}
 #count{position:absolute;inset:0;display:grid;place-items:center;font-size:150px;font-weight:700;text-shadow:0 4px 0 #0b251e;pointer-events:none}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 button,.btn{font:500 16px/1.2 Rubik,system-ui,sans-serif;min-height:52px;border:0;border-radius:10px;padding:10px 12px;background:#245646;color:#fff8ec;cursor:pointer;display:grid;place-items:center;text-decoration:none}
 .three{grid-template-columns:repeat(3,1fr)}.three button{font-size:15px;padding:8px 4px}
 
-.wide2{grid-column:span 2}#other[hidden]~.wide2{grid-column:1/-1}#other[hidden]~#retake{grid-column:auto}
 .main{background:#f08a45;color:#231005;grid-column:1/-1;font-size:18px}
 :focus-visible,.btn:focus-within{outline:3px solid #fff8ec;outline-offset:2px}
 .btn input{position:absolute;opacity:0;width:1px;height:1px}
@@ -34,6 +34,7 @@ button,.btn{font:500 16px/1.2 Rubik,system-ui,sans-serif;min-height:52px;border:
 </style>
 </head>
 <body>
+<canvas id="fx" hidden aria-hidden="true"></canvas>
 <main>
 <h1 id="ttl">Сделайте селфи</h1>
 <p id="hint" aria-live="polite">Остальное сделаем мы. Это сюрприз.</p>
@@ -51,8 +52,9 @@ button,.btn{font:500 16px/1.2 Rubik,system-ui,sans-serif;min-height:52px;border:
 <button id="frm">Рамка</button>
 <button id="cap">Подпись</button>
 <button id="other" hidden>Другое фото</button>
+<button id="hat" aria-pressed="false">Шапка</button>
 <button id="retake">Переснять</button>
-<button id="open" class="wide2">Сохранить</button>
+<button id="open">Сохранить</button>
 </div>
 <p style="margin-top:14px;font-size:14px">Снимок обрабатывается на вашем телефоне и остаётся там, пока вы сами его не отправите.</p>
 </main>
@@ -65,7 +67,7 @@ button,.btn{font:500 16px/1.2 Rubik,system-ui,sans-serif;min-height:52px;border:
 {
 // Наши фото. x — центр головы друга, y — макушка, head — высота головы (доли ширины и высоты фото).
 // Числа считает скрипт подготовки по лицам и свободному месту на снимке.
-const SCENES=[{"id": "1", "w": 1152, "h": 863, "x": 0.4878, "y": 0.3384, "head": 0.1964}, {"id": "2", "w": 1344, "h": 756, "x": 0.4628, "y": 0.2831, "head": 0.3655}, {"id": "3", "w": 1151, "h": 863, "x": 0.5734, "y": 0.2677, "head": 0.1839}, {"id": "4", "w": 1344, "h": 756, "x": 0.4762, "y": 0.2778, "head": 0.3597}];
+const SCENES=[{"id": "1", "w": 1152, "h": 863, "x": 0.4878, "y": 0.3384, "head": 0.1964}, {"id": "2", "w": 1344, "h": 756, "x": 0.4628, "y": 0.2831, "head": 0.3655}, {"id": "3", "w": 1151, "h": 863, "x": 0.5734, "y": 0.2677, "head": 0.1839}, {"id": "4", "w": 1344, "h": 756, "x": 0.4762, "y": 0.2778, "head": 0.3597}, {"id": "5", "w": 1344, "h": 756, "x": 0.5208, "y": 0.1878, "head": 0.3314}, {"id": "6", "w": 1344, "h": 756, "x": 0.4375, "y": 0.2037, "head": 0.4068}];
 const MP='mp/';
 const TITLE='С Новым 2027 годом!';
 const CAPTIONS=['Далеко и где-то рядом','За тысячи километров, а в одном кадре','Вместе, хоть и в разных городах','Между нами километры и одна ёлка','Обнимаем через расстояние','Тепло доходит на любое расстояние','Хорошо, что вы у нас есть','Место для вас всегда есть'];
@@ -102,6 +104,7 @@ function mask(cv){
 }
 const late=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(no,ms))]);
 // Человек без фона и белый контур вокруг, как у наклейки. Заодно находим голову по силуэту.
+let made=0;
 function makeSticker(im,m){
  const w=im.width,h=im.height,q=m.getContext('2d').getImageData(0,0,256,256),d=q.data;
  for(let i=3;i<d.length;i+=4){const t=Math.max(0,Math.min(1,(d[i]/255-.35)/.4));d[i]=255*t*t*(3-2*t)}
@@ -113,7 +116,10 @@ function makeSticker(im,m){
  const o=mk(w+2*R,h+2*R),u=o.getContext('2d');
  for(let i=0;i<32;i++)u.drawImage(b,R+R*Math.cos(i*6.2832/32),R+R*Math.sin(i*6.2832/32));
  u.drawImage(a,R,R);
- o.head={x:hd.x*w+R,y:hd.y*h+R,h:hd.h*h};return o;
+ const on=(x,y)=>d[(y*256+x)*4+3]>127,side=x=>{for(let y=0;y<250;y++)if(on(x,y)&&on(x,y+3)&&on(x,y+6))return y;return -1};
+ let l=-1,rr=-1;for(let x=0;x<256;x++)if(on(x,252)){if(l<0)l=x;rr=x}
+ const px=v=>v<0?-1:v/256*h+R;
+ o.head={x:hd.x*w+R,y:hd.y*h+R,h:hd.h*h,w:hd.w*w};o.cut={body:rr-l>10,l:l/256*w+R,r:rr/256*w+R,yl:px(side(2)),yr:px(side(253)),top:hd.y<.012};o.id=++made;return o;
 }
 // Голова: от макушки до места, где силуэт резко расширяется в плечи. Возвращает доли кадра.
 function findHead(d){
@@ -123,15 +129,15 @@ function findHead(d){
  const mid=v=>v.sort((a,b)=>a-b)[v.length>>1];let y=t+12,e=0;
  for(;y<N-2;y++){const n=y-t,ref=mid(row.slice(t+Math.round(n*.3),t+Math.max(Math.round(n*.75),Math.round(n*.3)+1)).map(v=>v[0]));if(n>ref*.85&&row[y][0]>ref*1.4&&row[y+2][0]>ref*1.4){e=y;break}}
  const wd=mid(row.slice(t+4,e||N).map(v=>v[0]));
- let hh=e?(e-t)*.9:wd*1.3;hh=Math.max(20,Math.min(150,hh));
- return {x:mid(row.slice(t,Math.min(N,t+Math.round(hh*.8))).map(v=>v[1]))/N,y:t/N,h:hh/N};
+ let hh=e?(e-t)*.9:wd*1.3;hh=Math.max(20,Math.min(215,hh));
+ return {x:mid(row.slice(t,Math.min(N,t+Math.round(hh*.8))).map(v=>v[1]))/N,y:t/N,h:hh/N,w:Math.min(hh*1.05,wd)/N};
 }
 // Запасной вариант: селфи с фоном в круглом ёлочном шаре.
 function makeBall(im){
  const z=600,o=mk(z,z),g=o.getContext('2d'),k=(z-40)/Math.min(im.width,im.height);
  g.fillStyle='#fffaf0';g.beginPath();g.arc(z/2,z/2,z/2,0,7);g.fill();g.beginPath();g.arc(z/2,z/2,z/2-20,0,7);g.clip();
  g.drawImage(im,(z-im.width*k)/2,Math.max(z-20-im.height*k,20-im.height*k*.08),im.width*k,im.height*k);
- o.head={x:z/2,y:z*.12,h:z*.62};return o;
+ o.head={x:z/2,y:z*.12,h:z*.62,w:z*.5};o.cut={};o.id=++made;return o;
 }
 let rise=0;
 // Друг стоит между фоном и людьми с фото, поэтому руки и плечи оказываются перед ним.
@@ -141,19 +147,13 @@ function drawFriend(g){
  const cx=MX+sc.x*PW+pos.x,top=MY+sc.y*PH+pos.y+rise*PH,x=cx-sticker.head.x*k,y=top-sticker.head.y*k;
  g.save();g.beginPath();g.rect(MX,MY,PW,PH);g.clip();
  g.drawImage(sticker,x,y,w,h);
- gifts(g,cx,y+h-sc.head*PH*.16,MY+PH,sc.head*PH*1.9);
+ if(sticker.cut.body){const f=filler(k);g.drawImage(f,x-f.pad,y)}
+ drawHat(g,x,y,k);
  g.drawImage(sc.people,MX,MY,PW,PH);g.restore();
 }
-// Подарки прикрывают нижний край селфи.
-function gifts(g,x,top,bot,w){
- const h=bot-top;if(h<30)return;
- const one=(cx,y,bw,bh,a,b)=>{
-  g.lineJoin='round';g.fillStyle=a;g.strokeStyle='#fffaf0';g.lineWidth=14;g.strokeRect(cx-bw/2,y,bw,bh+20);g.fillRect(cx-bw/2,y,bw,bh+20);
-  g.fillStyle=b;g.fillRect(cx-bw*.08,y,bw*.16,bh+20);g.fillStyle='rgba(0,0,0,.14)';g.fillRect(cx-bw/2,y+Math.min(46,bh*.25),bw,8);
-  g.strokeStyle=b;g.lineWidth=Math.max(8,bw*.055);for(const q of [-1,1]){g.beginPath();g.moveTo(cx,y);g.bezierCurveTo(cx+q*bw*.3,y-bw*.24,cx+q*bw*.36,y+bw*.02,cx,y);g.stroke()}
- };
- if(h>w*.55){one(x-w*.1,top,w*.62,h*.5,'#1f6b51','#ffd45e');one(x,top+h*.45,w,h*.55,'#c3291f','#fff3d6')}
- else one(x,top,w,h,'#c3291f','#fff3d6');
+function box(g,cx,y,bw,bh,a,b){
+ g.lineJoin='round';g.fillStyle=a;g.strokeStyle='#fffaf0';g.lineWidth=Math.max(6,bw*.05);g.strokeRect(cx-bw/2,y,bw,bh);g.fillRect(cx-bw/2,y,bw,bh);
+ g.fillStyle=b;g.fillRect(cx-bw*.08,y,bw*.16,bh);g.fillStyle='rgba(0,0,0,.14)';g.fillRect(cx-bw/2,y+Math.min(46,bh*.22),bw,Math.max(4,bw*.03));
 }
 // Экран съёмки: только камера и контур, где встать. Праздник до снимка не показываем.
 function body(g){
@@ -216,7 +216,6 @@ function ball(g,x,y,R,a,b){
  g.strokeStyle='rgba(255,240,205,.75)';g.lineWidth=R*.07;g.beginPath();g.ellipse(x,y+R*.12,R*.93,R*.24,0,.15,2.99);g.stroke();
 }
 const berry=(g,x,y,R)=>{const q=g.createRadialGradient(x-R*.3,y-R*.3,1,x,y,R);q.addColorStop(0,'#ff8f7c');q.addColorStop(.4,'#d3222a');q.addColorStop(1,'#8c0d18');g.fillStyle=q;g.beginPath();g.arc(x,y,R,0,7);g.fill()};
-function glow(g,x,y,R,c){const q=g.createRadialGradient(x,y,0,x,y,R);q.addColorStop(0,'#fffbe6');q.addColorStop(.16,c);q.addColorStop(1,'rgba(255,190,80,0)');g.fillStyle=q;g.beginPath();g.arc(x,y,R,0,7);g.fill()}
 function starPath(g,x,y,R,k=.45,n=5,rot=0){g.beginPath();for(let i=0;i<n*2;i++){const a=rot-Math.PI/2+i*Math.PI/n,r=i%2?R*k:R;g[i?'lineTo':'moveTo'](x+r*Math.cos(a),y+r*Math.sin(a))}g.closePath()}
 function bow(g,x,y,s){
  g.save();g.translate(x,y);g.scale(s,s);shade(g,18,4,10);g.lineJoin='round';
@@ -273,7 +272,6 @@ const DECOR={
   cutHole(g,P);
   const S=along(P,40);
   S.forEach(([x,y,a],i)=>{for(const s of [-1,1])branch(g,x,y,a+s*(.35+r()*.5)+(r()<.5?0:Math.PI*.08),86+r()*46,r)});
-  along(P,118).forEach(([x,y],i)=>glow(g,x+(r()-.5)*44,y+(r()-.5)*44,44,i%2?'#ffd873':'#ffb45e'));
   const c=[['#ff6a55','#8f0f1c'],['#ffd873','#a8650f'],['#ffa45e','#a3400c'],['#fff1d2','#b99a63']];
   along(P,205).forEach(([x,y],i)=>{if(y<MY+PH*.3&&Math.abs(x-W/2)<210)return;const k=c[i%4];ball(g,x,y,32+r()*12,k[0],k[1])});
   along(P,153).forEach(([x,y])=>{const a=x+(r()-.5)*50,b=y+(r()-.5)*50;berry(g,a,b,12);berry(g,a+19,b+6,12);berry(g,a+7,b+19,12)});
@@ -294,8 +292,6 @@ const DECOR={
   // Глазурь фестонами
   g.save();shade(g,12,2,6);g.strokeStyle='#fff8ea';g.lineWidth=40;g.lineJoin='round';trace(g,P);g.stroke();g.restore();
   g.fillStyle='#fff8ea';along(P,62).forEach(([x,y])=>{g.beginPath();g.arc(x,y,33,0,7);g.fill()});
-  const c=[['#ff8f7c','#c8202a'],['#ffe28a','#e09a12'],['#9be0ae','#2f8a55'],['#ffc08a','#e06a1a']];
-  along(P,62).forEach(([x,y],i)=>{const k=c[i%4],q=g.createRadialGradient(x-5,y-6,1,x,y,17);q.addColorStop(0,'#fff');q.addColorStop(.3,k[0]);q.addColorStop(1,k[1]);g.fillStyle=q;g.beginPath();g.arc(x,y,16,0,7);g.fill()});
   ginger(g,MX+44,MY+30,1.05,-.3,'star');ginger(g,W-MX-44,MY+30,1.05,.3,'heart');
   cane(g,MX+30,T-60,1,-.35);ginger(g,MX+140,T+4,.86,.12,'tree');
   g.save();g.translate(W-MX-30,0);g.scale(-1,1);cane(g,0,T-60,1,-.35);g.restore();ginger(g,W-MX-140,T+4,.86,-.12,'tree');
@@ -330,10 +326,78 @@ const DECOR={
   title(g,W/2,T+218,W-250,COLS.knit,'#8f1420');wish(g,W/2,T+322,W-320,'#fff1d8');
  }};
 function cutHole(g,P){g.save();g.globalCompositeOperation='destination-out';g.fillStyle='#000';trace(g,P);g.fill();g.restore()}
+// ===== Огоньки на рамке: свет падает и на фото, и попадает в готовую открытку =====
+const rgba=(h,a)=>`rgba(${parseInt(h.slice(1,3),16)},${parseInt(h.slice(3,5),16)},${parseInt(h.slice(5,7),16)},${a})`;
+const BULBS={fir:['#ffd873','#ff8a4a','#ffe9b0','#ff6a55'],cookie:['#ff6a5c','#ffd24a','#6fe39a','#ffa050'],knit:['#ffd24a','#ff6a5c','#8ef0b0','#ffe9b0']};
+let lamps=[];
+function lampList(k,P){const r=rnd(21),j=k==='fir'?40:0;return along(P,{fir:118,cookie:62,knit:104}[k]).map(([x,y],i)=>({x:x+(r()-.5)*j,y:y+(r()-.5)*j,c:BULBS[k][i%4],w:1.2+r()*2.2,f:r()*6.28})).filter(({x,y})=>{if(k!=='cookie')return true;const e=Math.min(x-MX,W-MX-x),b=MY+PH;return !(Math.abs(x-W/2)<125&&y<MY+80||Math.hypot(e-44,y-MY-30)<125||e<215&&y>b-130)})}
+function lightSprite(c){
+ const o=mk(128,128),g=o.getContext('2d'),q=g.createRadialGradient(64,64,0,64,64,64);
+ q.addColorStop(0,'rgba(255,253,240,1)');q.addColorStop(.12,rgba(c,.95));q.addColorStop(.35,rgba(c,.38));q.addColorStop(1,rgba(c,0));g.fillStyle=q;g.fillRect(0,0,128,128);return o;
+}
+const sprites={},sprite=c=>sprites[c]??=lightSprite(c);
+function glint(g,x,y,R,a){
+ g.save();g.translate(x,y);g.globalAlpha=a;g.drawImage(sprite('#fff1c9'),-R*.55,-R*.55,R*1.1,R*1.1);g.fillStyle='#fff';
+ for(const [L,w,t] of [[R,R*.055,0],[R*.8,R*.05,Math.PI/2],[R*.42,R*.04,Math.PI/4],[R*.42,R*.04,-Math.PI/4]]){g.save();g.rotate(t);g.beginPath();g.moveTo(-L,0);g.lineTo(0,-w);g.lineTo(L,0);g.lineTo(0,w);g.closePath();g.fill();g.restore()}
+ g.restore();
+}
+function bulbs(g,k,L){
+ if(k==='fir')return;
+ if(k==='knit'){g.save();g.strokeStyle='#1f5a3f';g.lineWidth=7;g.beginPath();L.forEach((l,i)=>{const n=L[(i+1)%L.length],mx=(l.x+n.x)/2,my=(l.y+n.y)/2,s=i%2?16:-16,a=Math.atan2(n.y-l.y,n.x-l.x);g.moveTo(l.x,l.y);g.quadraticCurveTo(mx-s*Math.sin(a),my+s*Math.cos(a),n.x,n.y)});g.stroke();g.restore()}
+ const D={'#ffd24a':'#e08a00','#ff6a5c':'#c4141f','#8ef0b0':'#148a4c','#6fe39a':'#148a4c','#ffa050':'#dd5a08','#ffe9b0':'#e0a030'};
+ for(const l of L){const q=g.createRadialGradient(l.x-5,l.y-7,1,l.x,l.y,21);q.addColorStop(0,'#fff');q.addColorStop(.3,l.c);q.addColorStop(1,D[l.c]);g.fillStyle=q;g.beginPath();g.arc(l.x,l.y,19,0,7);g.fill()}
+}
+function shine(g,k,L){
+ const [far,near]={fir:[.2,.75],cookie:[.055,.16],knit:[.085,.24]}[k];
+ g.save();g.globalCompositeOperation='lighter';
+ for(const l of L){g.globalAlpha=far;g.drawImage(sprite(l.c),l.x-190,l.y-190,380,380);g.globalAlpha=near;g.drawImage(sprite(l.c),l.x-52,l.y-52,104,104)}
+ g.restore();
+ L.forEach((l,i)=>{if(i%7===3)glint(g,l.x,l.y,64,.95)});
+}
+// ===== Если селфи крупное: обрезанные края закрывают подарки, ветки и шары =====
+let fillC=null,fillKey='';
+function filler(k){
+ const cut=sticker.cut,w=sticker.width*k,h=sticker.height*k,key=[sc.id,pos.z,sticker.id].join();
+ if(key===fillKey)return fillC;fillKey=key;
+ const hp=sc.head*PH*pos.z,u=Math.max(.5,Math.min(1.7,hp/250)),pad=170*u,o=mk(w+2*pad,h+PH),g=o.getContext('2d'),r=rnd(33);g.translate(pad,0);fillC=o;o.pad=pad;
+ if(!cut.body)return o;
+ const xl=cut.l*k,xr=cut.r*k,yb=h-hp*.1,mid=(xl+xr)/2;
+ const C=[['#c3291f','#fff3d6'],['#1f6b51','#ffd45e'],['#e2a02c','#a81a24'],['#fff1d8','#c3291f'],['#2c4f86','#ffe9b0']];
+ let n=0;
+ for(let y=yb+20*u,row=0;y<h+PH;y+=170*u,row++){
+  let x=xl-(row%2?46:14)*u;while(x<xr+20*u){const bw=(150+r()*90)*u,up=(r()*46)*u,q=C[n++%5];box(g,x+bw/2,y-up,bw,190*u+up,q[0],q[1]);x+=bw+4*u}
+ }
+ const spray=(x,y,a,s)=>{for(let i=-1;i<=1;i++)branch(g,x,y,a+i*.55+(r()-.5)*.3,(105+r()*45)*u*s,r)};
+ for(const [y0,x,a] of [[cut.yl,0,Math.PI],[cut.yr,w,0]])if(y0>=0)for(let y=Math.max(y0*k,hp*.9);y<yb;y+=46*u){spray(x,y,a,.8);spray(x,y,-Math.PI/2+(a?.5:-.5)*1,.7)}
+ for(let x=xl-10*u;x<=xr+10*u;x+=42*u)spray(x,yb+26*u,-Math.PI/2+(x-mid)/(xr-xl)*1.3,.85);
+ const B=[['#ff6a55','#8f0f1c'],['#ffd873','#a8650f'],['#ffa45e','#a3400c'],['#fff1d2','#b99a63']];
+ for(const [y0,x] of [[cut.yl,0],[cut.yr,w]])if(y0>=0)for(let y=Math.max(y0*k,hp*.9)+60*u,i=0;y<yb;y+=120*u,i++)ball(g,x,y,30*u,...B[i%4]);
+ const m=Math.max(3,Math.round((xr-xl)/(115*u)));
+ for(let i=0;i<=m;i++){const x=xl+(xr-xl)*i/m,y=yb+(18+r()*26)*u;i%2?ball(g,x,y,(30+r()*9)*u,...B[(i>>1)%4]):[[-9,0],[11,4],[1,-14]].forEach(([a,b])=>berry(g,x+a*u,y+b*u,12*u));g.globalAlpha=.8;g.drawImage(sprite('#ffd873'),x+30*u,y-62*u,80*u,80*u);g.globalAlpha=1}
+ bow(g,mid,yb+20*u,.62*u);
+ return o;
+}
+// Шапка: сама появляется, если макушка не попала в кадр, и включается кнопкой.
+let hat=null;
+function drawHat(g,x,y,k){
+ if(!(hat??sticker.cut?.top))return;
+ const h=sticker.head,w=h.w*k*1.13,cx=x+h.x*k,yb=y+(h.y+h.h*.17)*k;
+ g.save();g.translate(cx,yb);g.scale(w/200,w/200);g.lineJoin='round';
+ const cone=()=>{g.beginPath();g.moveTo(-96,-6);g.bezierCurveTo(-92,-110,-30,-158,40,-150);g.bezierCurveTo(110,-140,140,-70,146,14);g.lineTo(112,20);g.bezierCurveTo(104,-20,98,-40,92,-48);g.lineTo(96,-6);g.closePath()};
+ const fur=(ex,ey,rx,ry)=>{g.beginPath();g.ellipse(ex,ey,rx,ry,0,0,7)};
+ g.fillStyle=g.strokeStyle='#fffaf0';g.lineWidth=16;cone();g.stroke();g.beginPath();g.roundRect(-112,-38,224,58,29);g.stroke();fur(130,34,30,30);g.stroke();
+ const q=g.createLinearGradient(-60,-150,90,10);q.addColorStop(0,'#f0443c');q.addColorStop(.6,'#cf1f2a');q.addColorStop(1,'#94101d');g.fillStyle=q;cone();g.fill();
+ g.strokeStyle='rgba(90,0,10,.35)';g.lineWidth=5;g.beginPath();g.moveTo(30,-120);g.bezierCurveTo(70,-100,88,-74,92,-46);g.stroke();
+ const r=rnd(3),puff=(x,y,R)=>{const q=g.createRadialGradient(x-R*.2,y-R*.35,R*.1,x,y,R);q.addColorStop(0,'#fff');q.addColorStop(.65,'#fbf4ea');q.addColorStop(1,'rgba(226,212,194,0)');g.fillStyle=q;g.beginPath();g.arc(x,y,R,0,7);g.fill()};
+ g.fillStyle='#fbf4ea';g.beginPath();g.moveTo(-104,-24);g.quadraticCurveTo(0,-46,104,-24);g.quadraticCurveTo(122,0,104,18);g.quadraticCurveTo(0,-4,-104,18);g.quadraticCurveTo(-122,0,-104,-24);g.fill();
+ for(let i=0;i<120;i++){const x=-104+r()*208,b=(x/104)**2*18;puff(x,-28+b+r()*32,8+r()*10)}
+ g.fillStyle='#fbf4ea';fur(130,34,26,26);g.fill();for(let i=0;i<50;i++){const a=r()*6.28,d=Math.sqrt(r())*22;puff(130+d*Math.cos(a),34+d*Math.sin(a),7+r()*8)}
+ g.restore();
+}
 let layer=null,layerKey='';
 function frameLayer(s){
  const key=[FRAMES[frame],cap,s,PH,fontsReady].join();if(key===layerKey)return layer;
- layer=mk(W*s,H*s);const g=layer.getContext('2d');g.scale(s,s);const k=FRAMES[frame];DECOR[k](g,hole(k));layerKey=key;return layer;
+ layer=mk(W*s,H*s);const g=layer.getContext('2d');g.scale(s,s);const k=FRAMES[frame];const P=hole(k);lamps=lampList(k,P);DECOR[k](g,P);shine(g,k,lamps);bulbs(g,k,lamps);if(k==='knit')bow(g,W/2,MY-10,.85);layerKey=key;return layer;
 }
 const paint=()=>{draw(c,mode==='done'?1000:750);$('stage').style.setProperty('--a',W/H)};
 function loop(){if(mode!=='live')return;paint();raf=requestAnimationFrame(loop)}
@@ -349,17 +413,40 @@ pos={x:0,y:0,z:1};sticker=null;set('wait',steps[0]);$('ttl').textContent='Сек
  sticker=st;reveal(ok?done0:'Вырезать не получилось, поэтому вы в ёлочном шаре.');
 }
 function reveal(text){
- set('done',text);
+ rise=0;set('done',text);
  $('ttl').textContent='Сюрприз! Вы с нами';c.setAttribute('aria-label','Новогодняя открытка с вашим снимком');
  if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
- const t0=performance.now(),n=$('snow'),g=n.getContext('2d'),fl=Array.from({length:90},()=>[Math.random(),-Math.random(),2+Math.random()*4,.12+Math.random()*.18]);
- const SH=Math.round(500*H/W);n.width=500;n.height=SH;n.hidden=false;rise=1;
- (function f(now){
-  const t=Math.max(0,(now-t0)/1000);if(mode!=='done'||t>9){rise=0;n.hidden=true;paint();return}
-  if(rise){const q=Math.max(0,Math.min(1,(t-.7)/.9));rise=q>=1?0:(1-q)**3;paint()}
-  g.clearRect(0,0,500,SH);g.fillStyle='#fff';g.globalAlpha=Math.min(1,(9-t)/2);
-  for(const [x,y,z,v] of fl){const yy=y+t*v*1.6;if(yy<0||yy>1)continue;g.beginPath();g.arc(x*500+Math.sin(t*1.5+x*20)*12,yy*SH,z,0,7);g.fill()}
-  requestAnimationFrame(f);
+ party();
+}
+// Снег и фейерверк поверх всей страницы, мерцание огоньков поверх открытки.
+let partyId=0;
+const CLR=['#ffd45e','#ff6a5c','#8ef0b0','#fff3d6','#ffa050','#9fd0ff'];
+function party(){
+ const id=++partyId,t0=performance.now(),n=$('snow'),g=n.getContext('2d'),f=$('fx'),x=f.getContext('2d');
+ const VW=innerWidth,VH=innerHeight,d=Math.min(1.5,devicePixelRatio||1);f.width=VW*d;f.height=VH*d;x.scale(d,d);n.hidden=f.hidden=false;
+ const fl=Array.from({length:70},()=>({x:Math.random()*VW,y:-Math.random()*VH,r:1.2+Math.random()*3.2,v:22+Math.random()*48,p:Math.random()*6.28}));
+ let parts=[],next=.8,shots=0,last=t0,glow=0;rise=1;
+ const burst=()=>{const bx=VW*(.12+Math.random()*.76),by=VH*(.08+Math.random()*.4),a=CLR[Math.random()*6|0],b=CLR[Math.random()*6|0],N=54,S=95+Math.random()*70;
+  for(let i=0;i<N;i++){const q=i/N*6.283,s=S*(i%3?1:.55)*(.9+Math.random()*.2);parts.push({x:bx,y:by,vx:Math.cos(q)*s,vy:Math.sin(q)*s,l:1.5+Math.random()*.5,t:0,c:i%3?a:b})}};
+ party.burst=burst;
+ (function step(now){
+  if(id!==partyId)return;
+  if(mode!=='done'){rise=0;n.hidden=f.hidden=true;return}
+  const t=Math.max(0,(now-t0)/1000),dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
+  if(rise){const q=Math.max(0,Math.min(1,(t-.6)/.9));rise=q>=1?0:(1-q)**3;paint()}
+  x.clearRect(0,0,VW,VH);x.fillStyle='#fff';x.globalAlpha=.85;
+  for(const s of fl){s.y+=s.v*dt;if(s.y>VH+6){s.y=-6;s.x=Math.random()*VW}x.beginPath();x.arc(s.x+Math.sin(t*.9+s.p)*14,s.y,s.r,0,7);x.fill()}
+  if(t>next){burst();if(shots<4)burst();next=t+(++shots<6?.55:6+Math.random()*4)}
+  x.lineCap='round';parts=parts.filter(p=>(p.t+=dt)<p.l);
+  for(const p of parts){const k=Math.exp(-1.7*dt),ox=p.x,oy=p.y;p.vx*=k;p.vy=p.vy*k+58*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;x.globalAlpha=Math.max(0,1-p.t/p.l);x.strokeStyle=p.c;x.lineWidth=2.6;x.beginPath();x.moveTo(ox-p.vx*.05,oy-p.vy*.05);x.lineTo(p.x,p.y);x.stroke()}
+  x.globalAlpha=1;
+  if(now-glow>45){glow=now;
+   const w=600,h=Math.round(w*H/W),s=w/W;if(n.width!==w||n.height!==h){n.width=w;n.height=h}
+   g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,w,h);g.setTransform(s,0,0,s,0,0);
+   for(const l of lamps){const b=(.5+.5*Math.sin(t*l.w+l.f))**2;g.globalAlpha=b*.9;const R=50+42*b;g.drawImage(sprite(l.c),l.x-R,l.y-R,2*R,2*R);g.globalAlpha=b*.17;g.drawImage(sprite(l.c),l.x-200,l.y-200,400,400)}
+   g.globalAlpha=1;for(let i=0;i<5;i++){const z=t*.7+i*.2,m=Math.floor(z),u=z-m,l=lamps[(m*37+i*11)%lamps.length];if(l)glint(g,l.x,l.y,100*Math.sin(u*Math.PI)+1,Math.sin(u*Math.PI))}
+  }
+  requestAnimationFrame(step);
  })(t0);
 }
 function set(m,hint){
@@ -374,7 +461,7 @@ function bake(){
  const f=document.createElement('canvas'),k=rise;rise=0;draw(f,W);rise=k;
  f.toBlob(b=>{if(n!==seq||!b)return;file=new File([b],'novogodnyaya-otkrytka.jpg',{type:'image/jpeg'});URL.revokeObjectURL(url);url=URL.createObjectURL(b);$('img').src=url;$('dl').href=url;$('share').disabled=$('open').disabled=false},'image/jpeg',.92);
 }
-const reset=()=>{$('ttl').textContent='Сделайте селфи';c.setAttribute('aria-label','Место для вашего селфи');src=null;sticker=null;rise=0;$('snow').hidden=true;set('start',start0)};
+const reset=()=>{$('ttl').textContent='Сделайте селфи';c.setAttribute('aria-label','Место для вашего селфи');src=null;sticker=null;rise=0;$('snow').hidden=$('fx').hidden=true;hat=null;$('hat').setAttribute('aria-pressed',false);set('start',start0)};
 const start0='Остальное сделаем мы. Это сюрприз.',done0='Двигайте себя пальцем, двумя меняйте размер.';
 $('cam').onclick=async()=>{
  $('cam').disabled=true;
@@ -409,13 +496,14 @@ $('other').onclick=async()=>{
  b.disabled=false;
 };
 $('retake').onclick=reset;
+$('hat').onclick=()=>{hat=!(hat??sticker.cut.top);$('hat').setAttribute('aria-pressed',hat);paint();bake()};
 $('frm').onclick=()=>{frame=(frame+1)%FRAMES.length;paint();bake()};
 $('cap').onclick=()=>{cap=(cap+1)%CAPTIONS.length;paint();bake()};
 const show=()=>{$('save').hidden=false;$('close').focus()};
 $('open').onclick=show;$('close').onclick=()=>{$('save').hidden=true;$('open').focus()};
 $('share').onclick=async()=>{
  if(!file)return;
- try{if(!navigator.canShare?.({files:[file]}))throw 0;await navigator.share({files:[file]})}
+ try{if(!navigator.canShare?.({files:[file]}))throw 0;await navigator.share({files:[file]});if(!$('fx').hidden)for(let i=0;i<4;i++)setTimeout(()=>party.burst?.(),i*300)}
  catch(e){if(e?.name!=='AbortError')show()}
 };
 // Перетаскивание и масштаб
